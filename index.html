@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>0G Storage — File Manager</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0f14;
+      --surface: #151820;
+      --surface2: #1c2030;
+      --border: #252a38;
+      --accent: #5b8def;
+      --accent2: #7c5ce4;
+      --green: #2ecc71;
+      --red: #e74c3c;
+      --yellow: #f39c12;
+      --text: #e8eaf0;
+      --muted: #7a84a0;
+      --radius: 12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #0d1117 0%, #161b27 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo svg { width: 36px; height: 36px; }
+    .logo h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.5px; }
+    .logo span { color: var(--accent); }
+    .wallet-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: border-color .2s;
+    }
+    .wallet-pill:hover { border-color: var(--accent); }
+    .wallet-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+    .wallet-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+    /* ── Layout ── */
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 32px 16px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 4px;
+    }
+    .tab-btn {
+      flex: 1;
+      background: none;
+      border: none;
+      color: var(--muted);
+      padding: 10px 16px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: background .2s, color .2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .tab-btn:not(.active):hover {
+      background: var(--surface2);
+      color: var(--text);
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 18px 24px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .card-header h2 { font-size: 1rem; font-weight: 600; }
+    .card-header p { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .card-body { padding: 24px; }
+    .icon-badge {
+      width: 36px; height: 36px;
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      font-size: 1.1rem;
+    }
+    .icon-badge.blue { background: rgba(91,141,239,.15); }
+    .icon-badge.purple { background: rgba(124,92,228,.15); }
+    .icon-badge.green { background: rgba(46,204,113,.15); }
+
+    /* ── Drop Zone ── */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(91,141,239,.05);
+    }
+    .drop-zone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon { font-size: 2.5rem; margin-bottom: 8px; }
+    .drop-zone p { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .drop-zone strong { color: var(--accent); }
+    #selected-file-name {
+      margin-top: 14px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    #selected-file-name span { color: var(--text); font-weight: 500; }
+
+    /* ── Form Elements ── */
+    label.field-label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      margin-bottom: 6px;
+    }
+    textarea, input[type=text] {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .2s;
+      resize: vertical;
+    }
+    textarea:focus, input[type=text]:focus { border-color: var(--accent); }
+    textarea { min-height: 160px; }
+
+    .hash-input-wrap {
+      display: flex;
+      gap: 8px;
+    }
+    .hash-input-wrap input { flex: 1; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { opacity: .88; }
+    .btn-success { background: var(--green); color: #fff; }
+    .btn-success:hover:not(:disabled) { opacity: .88; }
+    .btn-ghost {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn-full { width: 100%; margin-top: 16px; }
+    .btn-sm { padding: 6px 12px; font-size: 0.8rem; }
+
+    /* ── Result Box ── */
+    .result-box {
+      margin-top: 18px;
+      border-radius: 10px;
+      padding: 16px;
+      font-size: 0.85rem;
+      display: none;
+      word-break: break-all;
+    }
+    .result-box.show { display: block; }
+    .result-box.success { background: rgba(46,204,113,.1); border: 1px solid rgba(46,204,113,.3); }
+    .result-box.error { background: rgba(231,76,60,.1); border: 1px solid rgba(231,76,60,.3); }
+    .result-box.info { background: rgba(91,141,239,.1); border: 1px solid rgba(91,141,239,.3); }
+    .result-label { font-weight: 700; margin-bottom: 8px; }
+    .result-label.ok { color: var(--green); }
+    .result-label.err { color: var(--red); }
+    .result-label.inf { color: var(--accent); }
+    .result-grid { display: grid; gap: 6px; margin-top: 8px; }
+    .result-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+    .result-key { color: var(--muted); min-width: 90px; font-size: 0.82rem; flex-shrink: 0; }
+    .result-val { color: var(--text); font-family: 'Courier New', monospace; font-size: 0.82rem; word-break: break-all; }
+    .copy-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: var(--muted);
+      padding: 1px 7px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      margin-left: 4px;
+      transition: color .15s, border-color .15s;
+    }
+    .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+    /* ── Spinner ── */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── History ── */
+    .history-list { display: flex; flex-direction: column; gap: 8px; }
+    .history-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .history-type {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+    .history-type.file { background: rgba(91,141,239,.2); color: var(--accent); }
+    .history-type.json { background: rgba(124,92,228,.2); color: var(--accent2); }
+    .history-name { font-size: 0.85rem; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-hash { font-size: 0.75rem; color: var(--muted); font-family: monospace; }
+    .history-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .history-time { font-size: 0.75rem; color: var(--muted); flex-shrink: 0; }
+    .empty-state { text-align: center; color: var(--muted); padding: 32px; font-size: 0.9rem; }
+
+    /* ── Progress bar ── */
+    .progress-wrap {
+      margin-top: 14px;
+      display: none;
+    }
+    .progress-wrap.show { display: block; }
+    .progress-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    .progress-bar {
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 99px;
+      width: 0%;
+      transition: width .3s;
+      animation: shimmer 1.5s infinite;
+      background-size: 200% 100%;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ── Panel visibility ── */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: flex; flex-direction: column; gap: 20px; }
+
+    /* ── Wallet card ── */
+    .wallet-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 4px;
+    }
+    .stat-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .stat-card .stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+    .stat-card .stat-value { font-size: 1.05rem; font-weight: 700; margin-top: 4px; word-break: break-all; }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      header { padding: 14px 16px; }
+      .tab-btn { font-size: 0.78rem; padding: 8px 8px; }
+      .card-body { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════ HEADER ══════════════════ -->
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="36" height="36" rx="9" fill="#1a2140"/>
+      <circle cx="18" cy="18" r="7" stroke="#5b8def" stroke-width="2"/>
+      <circle cx="18" cy="18" r="3" fill="#5b8def"/>
+      <circle cx="18" cy="8"  r="2" fill="#7c5ce4"/>
+      <circle cx="18" cy="28" r="2" fill="#7c5ce4"/>
+      <circle cx="8"  cy="18" r="2" fill="#7c5ce4"/>
+      <circle cx="28" cy="18" r="2" fill="#7c5ce4"/>
+      <line x1="18" y1="10" x2="18" y2="15" stroke="#5b8def" stroke-width="1.5"/>
+      <line x1="18" y1="21" x2="18" y2="26" stroke="#5b8def" stroke-width="1.5"/>
+      <line x1="10" y1="18" x2="15" y2="18" stroke="#5b8def" stroke-width="1.5"/>
+      <line x1="21" y1="18" x2="26" y2="18" stroke="#5b8def" stroke-width="1.5"/>
+    </svg>
+    <div>
+      <h1><span>0G</span> Storage</h1>
+    </div>
+  </div>
+  <button class="wallet-pill" id="wallet-btn" onclick="checkWallet()">
+    <span class="wallet-dot" id="wallet-dot"></span>
+    <span id="wallet-label">Check Wallet</span>
+  </button>
+</header>
+
+<!-- ══════════════════ MAIN ══════════════════ -->
+<main>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="upload-file" onclick="switchTab('upload-file', this)">
+      📁 Upload File
+    </button>
+    <button class="tab-btn" data-tab="upload-json" onclick="switchTab('upload-json', this)">
+      { } Upload JSON
+    </button>
+    <button class="tab-btn" data-tab="download" onclick="switchTab('download', this)">
+      ⬇ Fetch / Download
+    </button>
+    <button class="tab-btn" data-tab="history" onclick="switchTab('history', this)">
+      🕑 History
+    </button>
+  </div>
+
+  <!-- ── TAB: Upload File ── -->
+  <div class="tab-panel active" id="tab-upload-file">
+    <div class="card">
+      <div class="card-header">
+        <div class="icon-badge blue">📁</div>
+        <div>
+          <h2>Upload File to 0G Storage</h2>
+          <p>Any file type — stored on the decentralized 0G network</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="drop-zone" id="drop-zone" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)">
+          <input type="file" id="file-input" onchange="onFileSelected(event)" />
+          <div class="drop-icon">☁️</div>
+          <p><strong>Click to browse</strong> or drag &amp; drop a file here</p>
+          <p>Supports any file type</p>
+        </div>
+        <div id="selected-file-name"></div>
+
+        <div class="progress-wrap" id="upload-file-progress">
+          <div class="progress-label">Uploading to 0G network…</div>
+          <div class="progress-bar"><div class="progress-fill" style="width:100%"></div></div>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="upload-file-btn" onclick="uploadFile()" disabled>
+          Upload File
+        </button>
+
+        <div class="result-box" id="upload-file-result"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Upload JSON ── -->
+  <div class="tab-panel" id="tab-upload-json">
+    <div class="card">
+      <div class="card-header">
+        <div class="icon-badge purple">{ }</div>
+        <div>
+          <h2>Upload JSON to 0G Storage</h2>
+          <p>Paste any JSON object or array to store it on-chain</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <label class="field-label" for="json-input">JSON Body</label>
+        <textarea id="json-input" placeholder='{"name": "Alice", "score": 99}'></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" onclick="formatJSON()">Format JSON</button>
+          <button class="btn btn-ghost btn-sm" onclick="clearJSON()">Clear</button>
+          <button class="btn btn-ghost btn-sm" onclick="loadSample()">Load Sample</button>
+        </div>
+
+        <div class="progress-wrap" id="upload-json-progress">
+          <div class="progress-label">Uploading JSON to 0G network…</div>
+          <div class="progress-bar"><div class="progress-fill" style="width:100%"></div></div>
+        </div>
+
+        <button class="btn btn-primary btn-full" onclick="uploadJSON()">
+          Upload JSON
+        </button>
+
+        <div class="result-box" id="upload-json-result"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Download / Fetch ── -->
+  <div class="tab-panel" id="tab-download">
+    <div class="card">
+      <div class="card-header">
+        <div class="icon-badge green">⬇</div>
+        <div>
+          <h2>Fetch or Download File</h2>
+          <p>Retrieve a file from 0G Storage using its root hash</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <label class="field-label" for="download-hash">Root Hash</label>
+        <div class="hash-input-wrap">
+          <input type="text" id="download-hash" placeholder="0x1234abcd…" />
+          <button class="btn btn-ghost btn-sm" onclick="pasteHash()">Paste</button>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;">
+          <button class="btn btn-primary" style="flex:1" onclick="downloadFile()">
+            ⬇ Download File
+          </button>
+          <button class="btn btn-ghost" style="flex:1" onclick="fetchJSON()">
+            { } Fetch as JSON
+          </button>
+        </div>
+
+        <div class="progress-wrap" id="download-progress">
+          <div class="progress-label">Fetching from 0G network…</div>
+          <div class="progress-bar"><div class="progress-fill" style="width:100%"></div></div>
+        </div>
+
+        <div class="result-box" id="download-result"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: History ── -->
+  <div class="tab-panel" id="tab-history">
+    <div class="card">
+      <div class="card-header">
+        <div class="icon-badge blue">🕑</div>
+        <div>
+          <h2>Upload History</h2>
+          <p>Files uploaded in this session (stored locally)</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="clearHistory()">Clear All</button>
+      </div>
+      <div class="card-body">
+        <div class="history-list" id="history-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Wallet Modal (inline card) ── -->
+  <div class="card" id="wallet-card" style="display:none;">
+    <div class="card-header">
+      <div class="icon-badge green">💰</div>
+      <div>
+        <h2>Wallet &amp; Network Info</h2>
+        <p>Connected to the 0G testnet</p>
+      </div>
+      <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="document.getElementById('wallet-card').style.display='none'">✕ Close</button>
+    </div>
+    <div class="card-body">
+      <div class="wallet-grid" id="wallet-grid">
+        <div class="stat-card">
+          <div class="stat-label">Loading…</div>
+          <div class="stat-value">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ══════════════════════════════════════════════
+//  CONFIG
+// ══════════════════════════════════════════════
+const API_BASE = 'http://localhost:9090';
+
+// ══════════════════════════════════════════════
+//  TAB SWITCHING
+// ══════════════════════════════════════════════
+function switchTab(tabId, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + tabId).classList.add('active');
+  btn.classList.add('active');
+  if (tabId === 'history') renderHistory();
+}
+
+// ══════════════════════════════════════════════
+//  HISTORY (localStorage)
+// ══════════════════════════════════════════════
+const HISTORY_KEY = '0g_upload_history';
+
+function getHistory() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
+  catch { return []; }
+}
+function saveHistory(list) {
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+}
+function addHistoryEntry(entry) {
+  const list = getHistory();
+  list.unshift({ ...entry, time: Date.now() });
+  if (list.length > 50) list.pop();
+  saveHistory(list);
+}
+function clearHistory() {
+  if (confirm('Clear all upload history?')) {
+    localStorage.removeItem(HISTORY_KEY);
+    renderHistory();
+  }
+}
+
+function renderHistory() {
+  const el = document.getElementById('history-list');
+  const list = getHistory();
+  if (!list.length) {
+    el.innerHTML = '<div class="empty-state">No uploads yet. Go upload something!</div>';
+    return;
+  }
+  el.innerHTML = list.map((item, i) => `
+    <div class="history-item">
+      <span class="history-type ${item.type}">${item.type.toUpperCase()}</span>
+      <span class="history-name" title="${esc(item.name)}">${esc(item.name)}</span>
+      <span class="history-time">${timeAgo(item.time)}</span>
+      <div class="history-actions">
+        <button class="btn btn-ghost btn-sm" onclick="copyText('${esc(item.rootHash)}')">Copy Hash</button>
+        <button class="btn btn-ghost btn-sm" onclick="useHashForDownload('${esc(item.rootHash)}')">Download</button>
+      </div>
+    </div>
+    <div style="padding:0 16px 8px;font-size:0.74rem;color:var(--muted);font-family:monospace;word-break:break-all;">${esc(item.rootHash)}</div>
+  `).join('');
+}
+
+function useHashForDownload(hash) {
+  document.getElementById('download-hash').value = hash;
+  switchTab('download', document.querySelector('[data-tab="download"]'));
+}
+
+function timeAgo(ts) {
+  const d = (Date.now() - ts) / 1000;
+  if (d < 60) return 'just now';
+  if (d < 3600) return Math.floor(d/60) + 'm ago';
+  if (d < 86400) return Math.floor(d/3600) + 'h ago';
+  return new Date(ts).toLocaleDateString();
+}
+
+function esc(str) {
+  return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ══════════════════════════════════════════════
+//  DRAG & DROP + FILE SELECTION
+// ══════════════════════════════════════════════
+let selectedFile = null;
+
+function onDragOver(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.add('drag-over');
+}
+function onDragLeave(e) {
+  document.getElementById('drop-zone').classList.remove('drag-over');
+}
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) setFile(file);
+}
+function onFileSelected(e) {
+  const file = e.target.files[0];
+  if (file) setFile(file);
+}
+function setFile(file) {
+  selectedFile = file;
+  const nameEl = document.getElementById('selected-file-name');
+  const sizeStr = file.size < 1024 ? file.size + ' B'
+    : file.size < 1024*1024 ? (file.size/1024).toFixed(1) + ' KB'
+    : (file.size/1024/1024).toFixed(2) + ' MB';
+  nameEl.innerHTML = `Selected: <span>${esc(file.name)}</span> <span style="color:var(--muted)">(${sizeStr})</span>`;
+  document.getElementById('upload-file-btn').disabled = false;
+  showResult('upload-file-result', '', '');
+}
+
+// ══════════════════════════════════════════════
+//  UPLOAD FILE
+// ══════════════════════════════════════════════
+async function uploadFile() {
+  if (!selectedFile) return;
+  const btn = document.getElementById('upload-file-btn');
+  const prog = document.getElementById('upload-file-progress');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Uploading…';
+  prog.classList.add('show');
+  showResult('upload-file-result', '', '');
+
+  try {
+    const form = new FormData();
+    form.append('file', selectedFile);
+
+    const resp = await fetch(`${API_BASE}/api/0g/upload-file`, {
+      method: 'POST',
+      body: form,
+    });
+    const data = await resp.json();
+
+    if (!resp.ok || !data.success) throw new Error(data.error || 'Upload failed');
+
+    addHistoryEntry({ type: 'file', name: data.originalName, rootHash: data.rootHash });
+
+    showResult('upload-file-result', 'success', `
+      <div class="result-label ok">✅ File Uploaded Successfully</div>
+      <div class="result-grid">
+        ${row('Root Hash', data.rootHash, true)}
+        ${row('Tx Hash',   data.txHash,   true)}
+        ${row('File Name', data.originalName)}
+        ${row('Size',      formatSize(data.size))}
+        ${row('MIME',      data.mimeType)}
+      </div>
+    `);
+  } catch (e) {
+    showResult('upload-file-result', 'error', `
+      <div class="result-label err">❌ Upload Failed</div>
+      <div style="color:var(--red);margin-top:6px;font-size:0.85rem">${esc(e.message)}</div>
+    `);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Upload File';
+    prog.classList.remove('show');
+  }
+}
+
+// ══════════════════════════════════════════════
+//  UPLOAD JSON
+// ══════════════════════════════════════════════
+async function uploadJSON() {
+  const raw = document.getElementById('json-input').value.trim();
+  if (!raw) { alert('Please enter JSON content.'); return; }
+
+  let parsed;
+  try { parsed = JSON.parse(raw); }
+  catch { showResult('upload-json-result', 'error', `<div class="result-label err">❌ Invalid JSON</div><div style="color:var(--red);margin-top:6px;font-size:0.85rem">Please fix your JSON syntax before uploading.</div>`); return; }
+
+  const btn = event.currentTarget;
+  const prog = document.getElementById('upload-json-progress');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Uploading…';
+  prog.classList.add('show');
+  showResult('upload-json-result', '', '');
+
+  try {
+    const resp = await fetch(`${API_BASE}/api/0g/upload-json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(parsed),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.success) throw new Error(data.error || 'Upload failed');
+
+    const preview = JSON.stringify(parsed).slice(0, 60);
+    addHistoryEntry({ type: 'json', name: preview + (preview.length >= 60 ? '…' : ''), rootHash: data.rootHash });
+
+    showResult('upload-json-result', 'success', `
+      <div class="result-label ok">✅ JSON Uploaded Successfully</div>
+      <div class="result-grid">
+        ${row('Root Hash', data.rootHash, true)}
+        ${row('Tx Hash',   data.txHash,   true)}
+        ${row('Message',   data.message)}
+      </div>
+    `);
+  } catch (e) {
+    showResult('upload-json-result', 'error', `
+      <div class="result-label err">❌ Upload Failed</div>
+      <div style="color:var(--red);margin-top:6px;font-size:0.85rem">${esc(e.message)}</div>
+    `);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Upload JSON';
+    prog.classList.remove('show');
+  }
+}
+
+function formatJSON() {
+  const ta = document.getElementById('json-input');
+  try { ta.value = JSON.stringify(JSON.parse(ta.value), null, 2); }
+  catch { alert('Invalid JSON — cannot format.'); }
+}
+function clearJSON() { document.getElementById('json-input').value = ''; }
+function loadSample() {
+  document.getElementById('json-input').value = JSON.stringify({
+    name: "Alice",
+    role: "developer",
+    score: 98,
+    tags: ["blockchain", "storage", "0g"],
+    meta: { timestamp: new Date().toISOString() }
+  }, null, 2);
+}
+
+// ══════════════════════════════════════════════
+//  DOWNLOAD FILE
+// ══════════════════════════════════════════════
+async function downloadFile() {
+  const hash = document.getElementById('download-hash').value.trim();
+  if (!hash) { alert('Please enter a root hash.'); return; }
+  const prog = document.getElementById('download-progress');
+  prog.classList.add('show');
+  showResult('download-result', '', '');
+
+  try {
+    const url = `${API_BASE}/api/0g/download/${encodeURIComponent(hash)}`;
+    showResult('download-result', 'info', `<div class="result-label inf">⏳ Fetching from 0G network…</div><div style="margin-top:6px;font-size:0.82rem;color:var(--muted)">This may take a few seconds.</div>`);
+
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ error: resp.statusText }));
+      throw new Error(err.error || resp.statusText);
+    }
+
+    const cd = resp.headers.get('Content-Disposition') || '';
+    const match = cd.match(/filename="?([^"]+)"?/);
+    const fileName = match ? match[1] : `${hash}.bin`;
+
+    const blob = await resp.blob();
+    triggerDownload(blob, fileName);
+
+    showResult('download-result', 'success', `
+      <div class="result-label ok">✅ File Downloaded</div>
+      <div class="result-grid">
+        ${row('File Name', fileName)}
+        ${row('Size',      formatSize(blob.size))}
+        ${row('Type',      blob.type || 'application/octet-stream')}
+      </div>
+    `);
+  } catch (e) {
+    showResult('download-result', 'error', `
+      <div class="result-label err">❌ Download Failed</div>
+      <div style="color:var(--red);margin-top:6px;font-size:0.85rem">${esc(e.message)}</div>
+    `);
+  } finally {
+    prog.classList.remove('show');
+  }
+}
+
+// ══════════════════════════════════════════════
+//  FETCH JSON
+// ══════════════════════════════════════════════
+async function fetchJSON() {
+  const hash = document.getElementById('download-hash').value.trim();
+  if (!hash) { alert('Please enter a root hash.'); return; }
+  const prog = document.getElementById('download-progress');
+  prog.classList.add('show');
+  showResult('download-result', 'info', `<div class="result-label inf">⏳ Fetching JSON from 0G network…</div>`);
+
+  try {
+    const resp = await fetch(`${API_BASE}/api/0g/json/${encodeURIComponent(hash)}`);
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || resp.statusText);
+
+    const pretty = JSON.stringify(data, null, 2);
+    showResult('download-result', 'success', `
+      <div class="result-label ok">✅ JSON Fetched</div>
+      <div style="margin-top:10px;">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
+          <button class="btn btn-ghost btn-sm" onclick="copyText(${JSON.stringify(pretty)})">Copy JSON</button>
+        </div>
+        <pre style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;overflow:auto;max-height:400px;font-size:0.8rem;color:var(--text)">${esc(pretty)}</pre>
+      </div>
+    `);
+  } catch (e) {
+    showResult('download-result', 'error', `
+      <div class="result-label err">❌ Fetch Failed</div>
+      <div style="color:var(--red);margin-top:6px;font-size:0.85rem">${esc(e.message)}</div>
+    `);
+  } finally {
+    prog.classList.remove('show');
+  }
+}
+
+async function pasteHash() {
+  try {
+    const text = await navigator.clipboard.readText();
+    document.getElementById('download-hash').value = text.trim();
+  } catch { document.getElementById('download-hash').focus(); }
+}
+
+// ══════════════════════════════════════════════
+//  WALLET CHECK
+// ══════════════════════════════════════════════
+async function checkWallet() {
+  const card = document.getElementById('wallet-card');
+  const grid = document.getElementById('wallet-grid');
+  card.style.display = 'block';
+  grid.innerHTML = '<div class="stat-card"><div class="stat-label">Loading…</div><div class="stat-value">—</div></div>';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  try {
+    const resp = await fetch(`${API_BASE}/api/0g/debug/balance`);
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error);
+
+    const dot = document.getElementById('wallet-dot');
+    const lbl = document.getElementById('wallet-label');
+    dot.classList.add('online');
+    lbl.textContent = data.hasFunds ? `${Number(data.balance).toFixed(4)} OG` : 'No Funds';
+
+    grid.innerHTML = `
+      <div class="stat-card">
+        <div class="stat-label">Address</div>
+        <div class="stat-value" style="font-size:.78rem;font-family:monospace">${esc(data.address)}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Balance</div>
+        <div class="stat-value" style="color:${data.hasFunds ? 'var(--green)' : 'var(--red)'}">${Number(data.balance).toFixed(6)} OG</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Network</div>
+        <div class="stat-value">${esc(data.network?.name || 'unknown')} <span style="color:var(--muted);font-size:.8rem">#${data.network?.chainId}</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Status</div>
+        <div class="stat-value" style="font-size:.88rem">${esc(data.message)}</div>
+      </div>
+    `;
+  } catch (e) {
+    grid.innerHTML = `<div class="stat-card" style="color:var(--red)"><div class="stat-label">Error</div><div class="stat-value" style="font-size:.8rem">${esc(e.message)}</div></div>`;
+  }
+}
+
+// ══════════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════════
+function showResult(id, type, html) {
+  const el = document.getElementById(id);
+  el.className = 'result-box';
+  el.innerHTML = html;
+  if (type) { el.classList.add('show', type); }
+}
+
+function row(key, val, copyable = false) {
+  if (!val && val !== 0) return '';
+  const copyBtn = copyable
+    ? `<button class="copy-btn" onclick="copyText('${esc(val)}')">copy</button>`
+    : '';
+  return `
+    <div class="result-row">
+      <span class="result-key">${esc(key)}</span>
+      <span class="result-val">${esc(val)}${copyBtn}</span>
+    </div>`;
+}
+
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    // brief visual feedback via a toast would be nice, but keeping it simple
+    const old = document.activeElement;
+    const dummy = document.createElement('div');
+    dummy.textContent = 'Copied!';
+    dummy.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#2ecc71;color:#fff;padding:8px 20px;border-radius:999px;font-size:.85rem;font-weight:600;pointer-events:none;z-index:9999;opacity:1;transition:opacity .4s';
+    document.body.appendChild(dummy);
+    setTimeout(() => { dummy.style.opacity = '0'; setTimeout(() => dummy.remove(), 400); }, 1200);
+  });
+}
+
+function triggerDownload(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function formatSize(bytes) {
+  if (!bytes) return '0 B';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1024/1024).toFixed(2) + ' MB';
+}
+
+// Init
+renderHistory();
+</script>
+</body>
+</html>
